@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>動画ちぢめ – Discord用に10MB以下へ</title>
+<meta name="description" content="動画をDiscordの10MB以下に縮小。ブラウザ内で処理するので、動画はアップロードされません。">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b7a5c'/%3E%3Cpath d='M6 10l6 6-6 6M26 10l-6 6 6 6' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.js"}}</script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>動画ちぢめ</h1>
+    <p>動画をDiscordに貼れるサイズに。動画は端末の中で処理され、どこにも送信されません。</p>
+  </header>
+
+  <label id="drop" class="drop">
+    <input id="file" type="file" accept="video/*,.mkv,.mov,.mp4,.webm,.m4v,.ts">
+    <strong id="dropTitle">動画を選ぶ</strong>
+    <span id="dropSub">ここにドラッグ＆ドロップもできます</span>
+  </label>
+
+  <p id="message" class="message" role="alert" hidden></p>
+
+  <div id="editor" class="editor" hidden>
+    <section class="source" aria-label="元の動画">
+      <video id="preview" controls playsinline preload="metadata"></video>
+      <p id="info" class="muted num"></p>
+
+      <fieldset>
+        <legend>使う範囲</legend>
+        <div class="trim">
+          <label>開始（秒）<input id="start" type="number" min="0" step="0.1" inputmode="decimal"></label>
+          <button type="button" id="setStart">再生位置を開始に</button>
+          <label>終了（秒）<input id="end" type="number" min="0" step="0.1" inputmode="decimal"></label>
+          <button type="button" id="setEnd">再生位置を終了に</button>
+        </div>
+      </fieldset>
+    </section>
+
+    <form id="form" class="settings" aria-label="設定">
+      <fieldset id="limits" class="limits">
+        <legend>上限サイズ</legend>
+        <label><input type="radio" name="limit" value="10" checked><span><b>10MB</b>Discord 無料</span></label>
+        <label><input type="radio" name="limit" value="50"><span><b>50MB</b>Nitro Basic</span></label>
+        <label><input type="radio" name="limit" value="500"><span><b>500MB</b>Nitro</span></label>
+        <label><input type="radio" name="limit" value="custom"><span><b>指定</b>自由に入力</span></label>
+      </fieldset>
+      <label id="customRow" class="row" hidden>サイズ（MB）<input id="custom" type="number" min="1" max="1000" step="0.5" value="25" inputmode="decimal"></label>
+
+      <label class="row">解像度
+        <select id="res">
+          <option value="auto">おまかせ</option>
+          <option value="source">元のまま</option>
+          <option value="1080">1080p</option>
+          <option value="720">720p</option>
+          <option value="480">480p</option>
+          <option value="360">360p</option>
+          <option value="240">240p</option>
+        </select>
+      </label>
+      <label class="row">フレームレート
+        <select id="fps">
+          <option value="auto">おまかせ</option>
+          <option value="source">元のまま</option>
+          <option value="60">60fps</option>
+          <option value="30">30fps</option>
+          <option value="24">24fps</option>
+          <option value="15">15fps</option>
+        </select>
+      </label>
+      <label class="row">音声を消す<input id="mute" type="checkbox"></label>
+
+      <div class="plan" aria-live="polite">
+        <p id="plan" class="num"></p>
+        <p id="note" class="muted"></p>
+      </div>
+
+      <button id="go" class="primary">縮小する</button>
+
+      <div id="working" hidden>
+        <p id="status" class="num" role="status"></p>
+        <progress id="bar" max="1" value="0" aria-label="進み具合"></progress>
+        <button type="button" id="cancel">中止</button>
+      </div>
+    </form>
+  </div>
+
+  <section id="result" class="result" tabindex="-1" aria-labelledby="resultTitle" hidden>
+    <h2 id="resultTitle" class="num"></h2>
+    <p id="resultInfo" class="muted num"></p>
+    <video id="output" controls playsinline></video>
+    <div class="actions">
+      <a id="download" class="primary">ダウンロード</a>
+      <button type="button" id="share" hidden>共有する</button>
+    </div>
+  </section>
+
+  <footer class="muted">
+    変換には <a href="https://github.com/Vanilagy/mediabunny">Mediabunny</a>（MPL-2.0）を使っています。
+  </footer>
+</main>
+</body>
+</html>
