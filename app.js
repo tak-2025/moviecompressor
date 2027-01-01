@@ -3,7 +3,7 @@ import {
   WebMOutputFormat, canEncodeAudio, canEncodeVideo,
 } from 'mediabunny';
 import { createCropper } from './crop.js';
-import { MB, audioBitrate, makePlan, nextBudget } from './plan.js';
+import { MB, audioBitrate, makePlan, nextTry } from './plan.js';
 
 const $ = (id) => document.getElementById(id);
 const MAX_PASSES = 5;
@@ -58,6 +58,13 @@ function setCropMode(mode) {
 
 // ---- 読み込み ----
 
+// 平均から求めた59.97のような値を、よくあるフレームレートに寄せる
+function snapFps(fps) {
+  const common = [24000 / 1001, 24, 25, 30000 / 1001, 30, 48, 50, 60000 / 1001, 60, 90, 120];
+  const near = common.reduce((a, b) => (Math.abs(b - fps) < Math.abs(a - fps) ? b : a));
+  return Math.abs(near - fps) / fps < 0.01 ? near : fps;
+}
+
 async function inspect(file) {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   try {
@@ -80,7 +87,7 @@ async function inspect(file) {
     if (!(duration > 0)) throw new UserError('動画の長さを読み取れませんでした。');
     return {
       file, duration, width, height,
-      fps: stats.averagePacketRate || 30,
+      fps: snapFps(stats.averagePacketRate || 30),
       videoBitrate: stats.averageBitrate,
       audio: audio && {
         codec: await audio.getCodec(),
@@ -140,6 +147,15 @@ async function load(file) {
 
 // ---- 設定 ----
 
+const FOCUS_HELP = {
+  balance: '画面サイズと画質をほどよく両立します。',
+  phone: '540pまで小さくして、スマホの画面でくっきり見えるようにします。',
+  quality: '画面を小さくして、荒れを少なくします。',
+  size: 'なるべく大きい画面のまま、画質を落とします。文字や細かい画面向け。',
+  smooth: '60fpsをなるべく残し、そのぶん画面を小さくします。ゲーム向け。',
+};
+const QUALITY_TEXT = { good: '◎ きれい', fair: '○ ふつう', poor: '△ 荒れやすい' };
+
 function readSettings() {
   const choice = document.querySelector('input[name=limit]:checked').value;
   const limitMB = choice === 'custom' ? $('custom').valueAsNumber : Number(choice);
@@ -152,6 +168,7 @@ function readSettings() {
   if (start >= end) throw new UserError('開始が動画の長さを超えています。');
   return {
     limitMB, limit: limitMB * MB, start, end, crop: cropper.value(),
+    focus: document.querySelector('input[name=focus]:checked').value,
     res: $('res').value, fps: $('fps').value, mute: $('mute').checked,
   };
 }
@@ -166,20 +183,25 @@ function drawGauge(limit, progress = 1) {
 
 function updatePlan() {
   if (!source || job) return;
+  const focus = document.querySelector('input[name=focus]:checked').value;
+  $('focusHelp').textContent = $('res').value === 'auto'
+    ? FOCUS_HELP[focus]
+    : '画面サイズを固定しているので、大きさはそのまま画質で調整します。';
   try {
     const settings = readSettings();
     const plan = makePlan(source, settings);
     drawGauge(settings.limit);
     $('plan').textContent = `約${plan.width}×${plan.height}・${Math.round(plan.fps)}fps・${formatTime(plan.duration)}`;
+    $('quality').textContent = `画質の目安 ${QUALITY_TEXT[plan.quality]}`;
     const untouched = settings.start === 0 && settings.end === source.duration && !settings.crop;
     $('note').textContent = source.file.size <= settings.limit && untouched
       ? `元の動画は${formatSize(source.file.size)}なので、このままでも上限に収まっています。`
-      : plan.poor
-        ? '長さのわりに上限が小さく、画質がかなり落ちます。使う時間を短くするときれいになります。'
+      : plan.small || plan.quality === 'poor'
+        ? '使う時間を短くするか、映す範囲を狭めるときれいになります。'
         : '';
     $('go').disabled = false;
   } catch (error) {
-    $('plan').textContent = '';
+    $('plan').textContent = $('quality').textContent = '';
     $('note').textContent = error.message;
     $('go').disabled = true;
   }
@@ -220,8 +242,8 @@ async function encode(settings, plan, format, onProgress) {
         codec: format.video,
         ...(settings.crop && { crop: settings.crop }),
         width: plan.width, height: plan.height, fit: 'fill',
-        // 元より高いフレームレートにはしない
-        ...(plan.fps < source.fps - 0.5 && { frameRate: plan.fps }),
+        // エンコーダーは指定がないと30fpsとみなし、60fpsの動画が倍の容量になる
+        ...((plan.fps < source.fps - 0.5 || plan.fps > 31) && { frameRate: plan.fps }),
         bitrate: plan.videoBitrate,
         keyFrameInterval: 5,
         allowTransformationMetadata: false,
@@ -259,12 +281,12 @@ async function run() {
   try {
     // スマホで画面が消えると変換が止まるため
     wakeLock = await navigator.wakeLock?.request('screen').catch(() => null);
-    let budget;
+    let retry;
     let best = null;
     let plan;
     let format;
     for (let pass = 1; pass <= MAX_PASSES; pass++) {
-      plan = makePlan(source, settings, budget);
+      plan = makePlan(source, settings, retry);
       format = await pickFormat(plan, source.audio && !settings.mute);
       const label = pass === 1 ? '縮小中' : `上限を超えたので調整中（${pass}回目）`;
       const progress = (p) => {
@@ -275,10 +297,10 @@ async function run() {
       progress(0);
       const encoded = await encode(settings, plan, format, progress);
       if (encoded.buffer.byteLength <= settings.limit) { best = encoded; break; }
-      budget = nextBudget(plan, encoded.buffer.byteLength, settings.limit);
+      retry = nextTry(plan, settings, encoded.buffer.byteLength);
     }
     if (!best) {
-      throw new UserError(`${settings.limitMB}MB以下にできませんでした。使う時間を短くするか、解像度を「おまかせ」か低い値にしてください。`);
+      throw new UserError(`${settings.limitMB}MB以下にできませんでした。使う時間を短くするか、画面サイズを「おまかせ」か低い値にしてください。`);
     }
     showResult(best, plan, format, settings);
   } catch (error) {
@@ -286,7 +308,7 @@ async function run() {
       console.error(error);
       showMessage(error instanceof UserError
         ? error.message
-        : '変換の途中で失敗しました。解像度を下げるか、別のブラウザーで試してください。');
+        : '変換の途中で失敗しました。画面サイズを下げるか、別のブラウザーで試してください。');
       $('message').scrollIntoView({ block: 'center' });
     }
   } finally {
@@ -365,6 +387,9 @@ const useCurrentTime = (id) => {
   $(id).value = Math.min(Math.round($('preview').currentTime * 10) / 10, source.shownEnd);
   updatePlan();
 };
+for (const radio of document.querySelectorAll('input[name=viewas]')) {
+  radio.addEventListener('change', () => $('output').classList.toggle('phone', radio.value === 'phone'));
+}
 $('setStart').addEventListener('click', () => useCurrentTime('start'));
 $('setEnd').addEventListener('click', () => useCurrentTime('end'));
 
