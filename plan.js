@@ -77,18 +77,18 @@ export function makePlan(source, settings, retry) {
 // 上限を超えたときに、次に試す条件
 export function nextTry(plan, settings, size) {
   const { limit } = settings;
-  const excess = (size - limit * 0.96) * 8 / plan.duration;
+  const wanted = limit * 0.94 * 8 / plan.duration - plan.audioBitrate;
   const actual = size * 8 / plan.duration - plan.audioBitrate;
-  // 指定したビットレートを大きく超えるのは、この画面サイズではもう画質を下げられないとき。
+  // 2倍を超えるほど大きいのは、この画面サイズではもう画質を下げられないとき。
   // ビットレートだけ下げても効かないので、超えた割合だけ面積を減らす
   // （2回目以降も超えるなら、ビットレートも一緒に下げる）
-  if (settings.res === 'auto' && actual > plan.videoBitrate * 1.25) {
+  if (settings.res === 'auto' && (plan.retried || actual > plan.videoBitrate * 2)) {
     const videoBitrate = plan.retried ? plan.videoBitrate * Math.max(0.5, limit / size) : plan.videoBitrate;
     return { videoBitrate, maxSide: Math.max(MIN_SIDE, plan.side * Math.sqrt(limit / size) * 0.95) };
   }
-  const byRatio = plan.videoBitrate * (limit / size) * 0.95;
+  // 指定の何倍で出てくるかは端末ごとにほぼ一定なので、その倍率で割り戻す
   return {
-    videoBitrate: Math.max(MIN_VIDEO_BITRATE, Math.min(byRatio, plan.videoBitrate - excess)),
+    videoBitrate: Math.max(MIN_VIDEO_BITRATE, plan.videoBitrate * Math.min(0.95, wanted / actual)),
     maxSide: plan.maxSide,
   };
 }
