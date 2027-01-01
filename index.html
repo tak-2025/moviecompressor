@@ -6,7 +6,7 @@
 <title>動画ちぢめ – Discord用に10MB以下へ</title>
 <meta name="description" content="動画をDiscordの10MB以下に縮小。ブラウザ内で処理するので、動画はアップロードされません。">
 <meta name="color-scheme" content="light dark">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b7a5c'/%3E%3Cpath d='M6 10l6 6-6 6M26 10l-6 6 6 6' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff6a3d'/%3E%3Cpath d='M6 10l6 6-6 6M26 10l-6 6 6 6' stroke='%23171a3d' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"mediabunny":"./vendor/mediabunny.min.js"}}</script>
 <script type="module" src="app.js"></script>
@@ -14,8 +14,8 @@
 <body>
 <main>
   <header>
-    <h1>動画ちぢめ</h1>
-    <p>動画をDiscordに貼れるサイズに。動画は端末の中で処理され、どこにも送信されません。</p>
+    <h1 aria-label="動画ちぢめ"><span aria-hidden="true"><i>動</i><i>画</i><i>ち</i><i>ぢ</i><i>め</i></span></h1>
+    <p>Discordに貼れるサイズまで、ぎゅっと。<br>動画は端末の中で処理され、どこにも送信されません。</p>
   </header>
 
   <label id="drop" class="drop">
@@ -23,6 +23,11 @@
     <strong id="dropTitle">動画を選ぶ</strong>
     <span id="dropSub">ここにドラッグ＆ドロップもできます</span>
   </label>
+
+  <div id="gauge" class="gauge num" hidden>
+    <div class="gauge-labels"><span>いま <b id="gaugeFrom"></b></span><span>上限 <b id="gaugeTo"></b></span></div>
+    <div class="track"><div id="gaugeFill" class="fill"></div></div>
+  </div>
 
   <p id="message" class="message" role="alert" hidden></p>
 
@@ -92,6 +97,7 @@
 
   <section id="result" class="result" tabindex="-1" aria-labelledby="resultTitle" hidden>
     <h2 id="resultTitle" class="num"></h2>
+    <p id="saved" class="saved num"></p>
     <p id="resultInfo" class="muted num"></p>
     <video id="output" controls playsinline></video>
     <div class="actions">
@@ -101,7 +107,7 @@
   </section>
 
   <footer class="muted">
-    変換には <a href="https://github.com/Vanilagy/mediabunny">Mediabunny</a>（MPL-2.0）を使っています。
+    変換には<a href="https://github.com/Vanilagy/mediabunny">Mediabunny</a>（MPL-2.0）、見出しにはDela Gothic One（OFL）を使っています。
   </footer>
 </main>
 </body>

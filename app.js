@@ -85,6 +85,7 @@ async function load(file) {
   clearResult();
   source = null;
   $('editor').hidden = true;
+  $('gauge').hidden = true;
   $('drop').classList.add('loaded');
   $('dropTitle').textContent = file.name;
   $('dropSub').textContent = '読み込み中…';
@@ -102,6 +103,7 @@ async function load(file) {
     $('start').max = $('end').max = end;
     info.shownEnd = end;
     $('editor').hidden = false;
+    $('gauge').hidden = false;
     $('dropSub').textContent = '別の動画に変える';
     updatePlan();
   } catch (error) {
@@ -132,11 +134,20 @@ function readSettings() {
   };
 }
 
+// 元のサイズを全幅として、上限（変換中は進み具合）までの幅を見せる
+function drawGauge(limit, progress = 1) {
+  const ratio = Math.min(1, limit / source.file.size);
+  $('gaugeFrom').textContent = formatSize(source.file.size);
+  $('gaugeTo').textContent = formatSize(limit);
+  $('gaugeFill').style.width = `${Math.max(1, (1 - (1 - ratio) * progress) * 100)}%`;
+}
+
 function updatePlan() {
   if (!source || job) return;
   try {
     const settings = readSettings();
     const plan = makePlan(source, settings);
+    drawGauge(settings.limit);
     $('plan').textContent = `約${plan.width}×${plan.height}・${Math.round(plan.fps)}fps・${formatTime(plan.duration)}`;
     const untouched = settings.start === 0 && settings.end === source.duration;
     $('note').textContent = source.file.size <= settings.limit && untouched
@@ -234,6 +245,7 @@ async function run() {
       const label = pass === 1 ? '縮小中' : `上限を超えたので調整中（${pass}回目）`;
       const progress = (p) => {
         $('bar').value = p;
+        drawGauge(settings.limit, p);
         $('status').textContent = `${label} ${Math.floor(p * 100)}%`;
       };
       progress(0);
@@ -262,6 +274,7 @@ async function run() {
 }
 
 function setBusy(busy) {
+  document.body.classList.toggle('squeezing', busy);
   $('working').hidden = !busy;
   $('go').hidden = busy;
   $('drop').classList.toggle('busy', busy);
@@ -281,6 +294,9 @@ function showResult({ buffer, audioLost }, plan, format, settings) {
   const url = setUrl('output', resultFile);
 
   $('resultTitle').textContent = `${formatSize(source.file.size)} → ${formatSize(buffer.byteLength)}`;
+  const percent = Math.round((1 - buffer.byteLength / source.file.size) * 100);
+  $('saved').textContent = `${percent}%ちぢみました`;
+  $('saved').hidden = percent < 1;
   $('resultInfo').textContent = `${plan.width}×${plan.height}・${Math.round(plan.fps)}fps・${format.ext.toUpperCase()}`
     + (audioLost ? '・音声はこのブラウザーで変換できず、入っていません' : '');
   $('output').src = url;

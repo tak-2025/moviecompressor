@@ -24,3 +24,4 @@ http://localhost:8000 を開きます（ファイルを直接開いても動き�
 - `index.html` / `style.css` / `app.js`：画面と変換処理
 - `plan.js`：ビットレートと解像度の計算
 - `vendor/`：[Mediabunny](https://github.com/Vanilagy/mediabunny) 1.66.8 と `@mediabunny/aac-encoder` 1.66.8（ライセンスは同フォルダー内）
+- `fonts/`：見出し用の[Dela Gothic One](https://github.com/syakuzen/DelaGothic)（OFL、使う文字だけを抜き出したもの）
