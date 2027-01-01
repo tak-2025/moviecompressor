@@ -33,11 +33,35 @@
 
   <div id="editor" class="editor" hidden>
     <section class="source" aria-label="元の動画">
-      <video id="preview" controls playsinline preload="metadata"></video>
+      <div id="stage" class="stage">
+        <video id="preview" controls playsinline preload="metadata"></video>
+        <div id="cropLayer" class="crop-layer" hidden>
+          <div id="cropBox" class="crop-box" tabindex="0" role="group" aria-label="切り抜く範囲。矢印キーで移動、Shiftと矢印キーで大きさを変更">
+            <span id="cropSize" class="num"></span><i data-edge="n"></i><i data-edge="e"></i><i data-edge="s"></i><i data-edge="w"></i><i data-edge="nw"></i><i data-edge="ne"></i><i data-edge="sw"></i><i data-edge="se"></i>
+          </div>
+        </div>
+      </div>
+      <div id="transport" class="transport" hidden>
+        <button type="button" id="play">再生</button>
+        <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="再生位置">
+      </div>
       <p id="info" class="muted num"></p>
 
       <fieldset>
-        <legend>使う範囲</legend>
+        <legend>映す範囲</legend>
+        <div class="chips">
+          <label><input type="radio" name="crop" value="none" checked><span>全体</span></label>
+          <label><input type="radio" name="crop" value="free"><span>自由</span></label>
+          <label><input type="radio" name="crop" value="16:9"><span>16:9</span></label>
+          <label><input type="radio" name="crop" value="9:16"><span>9:16</span></label>
+          <label><input type="radio" name="crop" value="1:1"><span>1:1</span></label>
+          <label><input type="radio" name="crop" value="4:3"><span>4:3</span></label>
+        </div>
+        <p id="cropHelp" class="muted" hidden>枠の中をドラッグで移動、ふちをドラッグで大きさを変えられます。</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>使う時間</legend>
         <div class="trim">
           <label>開始（秒）<input id="start" type="number" min="0" step="0.1" inputmode="decimal"></label>
           <button type="button" id="setStart">再生位置を開始に</button>

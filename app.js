@@ -2,6 +2,7 @@ import {
   ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output,
   WebMOutputFormat, canEncodeAudio, canEncodeVideo,
 } from 'mediabunny';
+import { createCropper } from './crop.js';
 import { MB, audioBitrate, makePlan, nextBudget } from './plan.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +39,21 @@ function clearResult() {
   $('output').load();
   setUrl('output', null);
   resultFile = null;
+}
+
+const cropper = createCropper({
+  stage: $('stage'), layer: $('cropLayer'), box: $('cropBox'), label: $('cropSize'),
+  onChange: () => updatePlan(),
+});
+
+function setCropMode(mode) {
+  const on = mode !== 'none';
+  // 枠が標準の再生ボタンに重なるので、切り抜き中は動画の下に操作を出す
+  $('preview').controls = !on;
+  $('transport').hidden = !on;
+  $('cropHelp').hidden = !on;
+  $('stage').classList.toggle('cropping', on);
+  cropper.setMode(mode);
 }
 
 // ---- 読み込み ----
@@ -102,6 +118,12 @@ async function load(file) {
     $('end').value = end;
     $('start').max = $('end').max = end;
     info.shownEnd = end;
+    $('preview').style.aspectRatio = `${info.width} / ${info.height}`;
+    $('seek').max = info.duration;
+    $('seek').value = 0;
+    cropper.reset(info.width, info.height);
+    document.querySelector('input[name=crop][value=none]').checked = true;
+    setCropMode('none');
     $('editor').hidden = false;
     $('gauge').hidden = false;
     $('dropSub').textContent = '別の動画に変える';
@@ -129,7 +151,7 @@ function readSettings() {
   if (end >= source.shownEnd) end = source.duration;
   if (start >= end) throw new UserError('開始が動画の長さを超えています。');
   return {
-    limitMB, limit: limitMB * MB, start, end,
+    limitMB, limit: limitMB * MB, start, end, crop: cropper.value(),
     res: $('res').value, fps: $('fps').value, mute: $('mute').checked,
   };
 }
@@ -149,11 +171,11 @@ function updatePlan() {
     const plan = makePlan(source, settings);
     drawGauge(settings.limit);
     $('plan').textContent = `約${plan.width}×${plan.height}・${Math.round(plan.fps)}fps・${formatTime(plan.duration)}`;
-    const untouched = settings.start === 0 && settings.end === source.duration;
+    const untouched = settings.start === 0 && settings.end === source.duration && !settings.crop;
     $('note').textContent = source.file.size <= settings.limit && untouched
       ? `元の動画は${formatSize(source.file.size)}なので、このままでも上限に収まっています。`
       : plan.poor
-        ? '長さのわりに上限が小さく、画質がかなり落ちます。使う範囲を短くするときれいになります。'
+        ? '長さのわりに上限が小さく、画質がかなり落ちます。使う時間を短くするときれいになります。'
         : '';
     $('go').disabled = false;
   } catch (error) {
@@ -196,6 +218,7 @@ async function encode(settings, plan, format, onProgress) {
       trim: { start: settings.start, end: settings.end },
       video: {
         codec: format.video,
+        ...(settings.crop && { crop: settings.crop }),
         width: plan.width, height: plan.height, fit: 'fill',
         // 元より高いフレームレートにはしない
         ...(plan.fps < source.fps - 0.5 && { frameRate: plan.fps }),
@@ -231,6 +254,7 @@ async function run() {
   showMessage();
   clearResult();
   setBusy(true);
+  $('preview').pause();
   let wakeLock;
   try {
     // スマホで画面が消えると変換が止まるため
@@ -254,7 +278,7 @@ async function run() {
       budget = nextBudget(plan, encoded.buffer.byteLength, settings.limit);
     }
     if (!best) {
-      throw new UserError(`${settings.limitMB}MB以下にできませんでした。使う範囲を短くするか、解像度を「おまかせ」か低い値にしてください。`);
+      throw new UserError(`${settings.limitMB}MB以下にできませんでした。使う時間を短くするか、解像度を「おまかせ」か低い値にしてください。`);
     }
     showResult(best, plan, format, settings);
   } catch (error) {
@@ -278,7 +302,7 @@ function setBusy(busy) {
   $('working').hidden = !busy;
   $('go').hidden = busy;
   $('drop').classList.toggle('busy', busy);
-  for (const el of $('editor').querySelectorAll('input, select, #setStart, #setEnd')) el.disabled = busy;
+  for (const el of $('editor').querySelectorAll('input, select, #setStart, #setEnd, #play')) el.disabled = busy;
   $('file').disabled = busy;
   if (busy) {
     $('bar').value = 0;
@@ -326,6 +350,17 @@ $('editor').addEventListener('input', () => {
   $('customRow').hidden = document.querySelector('input[name=limit]:checked').value !== 'custom';
   updatePlan();
 });
+for (const radio of document.querySelectorAll('input[name=crop]')) {
+  radio.addEventListener('change', () => setCropMode(radio.value));
+}
+$('play').addEventListener('click', () => {
+  if ($('preview').paused) $('preview').play().catch(() => {}); else $('preview').pause();
+});
+for (const type of ['play', 'pause']) {
+  $('preview').addEventListener(type, () => { $('play').textContent = $('preview').paused ? '再生' : '一時停止'; });
+}
+$('preview').addEventListener('timeupdate', () => { $('seek').value = $('preview').currentTime; });
+$('seek').addEventListener('input', () => { $('preview').currentTime = $('seek').valueAsNumber; });
 const useCurrentTime = (id) => {
   $(id).value = Math.min(Math.round($('preview').currentTime * 10) / 10, source.shownEnd);
   updatePlan();

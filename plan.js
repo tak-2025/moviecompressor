@@ -21,6 +21,7 @@ export function audioBitrate(source, settings) {
 
 export function makePlan(source, settings, videoBudget) {
   const duration = settings.end - settings.start;
+  const frame = settings.crop ?? source;
   let videoBitrate = videoBudget ?? totalBitrate(settings) - audioBitrate(source, settings);
   // 元より高いビットレートにしても、容量が増えるだけできれいにはならない
   if (source.videoBitrate > 0) videoBitrate = Math.min(videoBitrate, source.videoBitrate);
@@ -34,8 +35,8 @@ export function makePlan(source, settings, videoBudget) {
     fps = Math.min(fps, Number(settings.fps));
   }
 
-  const short = Math.min(source.width, source.height);
-  const aspect = Math.max(source.width, source.height) / short;
+  const short = Math.min(frame.width, frame.height);
+  const aspect = Math.max(frame.width, frame.height) / short;
   let side = short;
   if (settings.res === 'auto') {
     const fits = (s) => videoBitrate / (s * s * aspect * fps) >= BITS_PER_PIXEL;
@@ -47,8 +48,8 @@ export function makePlan(source, settings, videoBudget) {
     side = Math.min(short, Number(settings.res));
   }
   const scale = side / short;
-  const width = even(source.width * scale);
-  const height = even(source.height * scale);
+  const width = even(frame.width * scale);
+  const height = even(frame.height * scale);
   return { width, height, fps, duration, videoBitrate, poor: side < short && side < 360 };
 }
 
